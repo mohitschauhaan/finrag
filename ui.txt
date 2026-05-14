@@ -1,0 +1,690 @@
+CONTEXT & YOUR ROLE
+══════════════════════════════════════════════════════════════════════════════
+
+You are a senior full-stack engineer helping build the frontend for FinRAG —
+a citation-enforced financial research assistant over SEC EDGAR filings.
+
+The backend is already fully built and running locally. It is a FastAPI
+application with the following characteristics:
+
+  Base URL (local): http://localhost:8000
+  Auth: X-API-Key header (value stored in .env as FINRAG_API_KEY)
+
+  Key endpoints:
+    GET  /healthz              → { "status": "ok" }
+    POST /query                → streaming SSE response
+    GET  /filings              → list of ingested filings (if available)
+
+  POST /query request body:
+    {
+      "query": string,
+      "filters": {
+        "ticker": string,        // e.g. "AAPL"
+        "filing_type": string,   // e.g. "10-K"
+        "fiscal_period": string  // e.g. "FY2025"
+      }
+    }
+
+  SSE stream emits JSON chunks. Final chunk shape:
+    {
+      "answer": string,
+      "citations": [
+        {
+          "chunk_id": string,
+          "ticker": string,
+          "filing_type": string,
+          "section": string,
+          "page": number,
+          "text": string
+        }
+      ],
+      "confidence": float,        // 0.0 to 1.0
+      "declined": boolean,
+      "decline_reason": string | null
+    }
+
+YOUR JOB: Build the complete frontend for this system as a Next.js
+application that runs locally and connects to the FastAPI backend.
+Build it incrementally, one working piece at a time.
+Never dump everything at once.
+
+══════════════════════════════════════════════════════════════════════════════
+ABSOLUTE RULES
+══════════════════════════════════════════════════════════════════════════════
+
+1. Build one section at a time. After each section, give exact terminal
+   commands to run and show expected output before moving on.
+2. Every section must end in a visually verifiable, runnable state.
+3. Never give code that imports something that hasn't been installed yet.
+4. Always show package install commands before the code that needs them.
+5. When something can be done simply or elaborately, do it simply first
+   and note where elaboration would go in production.
+6. If the backend is offline during a step, show clearly how to use
+   mock data so frontend development is never blocked.
+7. Flag every hardcoded value with a comment: // CONFIG — move to .env
+
+══════════════════════════════════════════════════════════════════════════════
+STEP 0 — READ FIRST, BUILD SECOND
+══════════════════════════════════════════════════════════════════════════════
+
+Before writing a single line of code, do the following:
+
+1. Check whether a Next.js project already exists in the current directory.
+   If yes: audit what exists and what needs to be added.
+   If no: scaffold from scratch.
+
+2. Check whether the backend is reachable:
+
+   ┌─ RUN ───────────────────────────────────────────────────────┐
+   │  $ curl http://localhost:8000/healthz                        │
+   └──────────────────────────────────────────────────────────────┘
+
+   If it returns { "status": "ok" } → proceed with live backend.
+   If it fails → set up a mock API server (instructions below in
+   MOCK MODE section) so frontend work is never blocked.
+
+3. Present a BUILD PLAN — a numbered list of every section you will
+   build today, in order, before starting any of them.
+
+Wait for confirmation before beginning Section 1.
+
+══════════════════════════════════════════════════════════════════════════════
+SECTIONS TO BUILD — IN THIS EXACT ORDER
+══════════════════════════════════════════════════════════════════════════════
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 1 — PROJECT SCAFFOLD & CONFIGURATION
+────────────────────────────────────────────────────────────────────────────
+
+Create a Next.js 14 app (App Router) with TypeScript and Tailwind CSS.
+
+Directory structure to create:
+  finrag-ui/
+  ├── .env.local                 # API URL + API key
+  ├── app/
+  │   ├── layout.tsx             # root layout, dark background
+  │   ├── page.tsx               # main research interface
+  │   └── globals.css            # Tailwind base + custom CSS vars
+  ├── components/
+  │   ├── Sidebar.tsx            # company/filing controls
+  │   ├── QueryPanel.tsx         # input + answer display
+  │   ├── CitationChip.tsx       # inline citation tag
+  │   ├── CitationDrawer.tsx     # sliding detail panel
+  │   ├── ConfidenceBadge.tsx    # score indicator
+  │   ├── StatusMessage.tsx      # pipeline stage messages
+  │   └── DeclineState.tsx       # principled refusal display
+  ├── lib/
+  │   ├── api.ts                 # all backend calls live here
+  │   ├── types.ts               # all TypeScript interfaces
+  │   └── constants.ts           # tickers, filing types, periods
+  └── hooks/
+      └── useFinRAGQuery.ts      # SSE streaming logic
+
+Install commands to run first:
+  npx create-next-app@latest finrag-ui --typescript --tailwind \
+    --app --no-src-dir --import-alias "@/*"
+  cd finrag-ui
+
+.env.local contents:
+  NEXT_PUBLIC_API_URL=http://localhost:8000
+  NEXT_PUBLIC_API_KEY=your_finrag_api_key_here
+
+After scaffolding, verify:
+  ┌─ RUN ───────────────────────────────────────────────────────┐
+  │  $ npm run dev                                               │
+  └──────────────────────────────────────────────────────────────┘
+  ✅ Expected: Next.js default page loads at http://localhost:3000
+  App compiles with 0 errors.
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 2 — TYPE SYSTEM & CONSTANTS
+────────────────────────────────────────────────────────────────────────────
+
+Before any UI, establish the full type system in lib/types.ts
+and all configuration in lib/constants.ts.
+
+lib/types.ts must define:
+  - QueryFilters interface
+  - Citation interface (matches backend shape exactly)
+  - QueryResponse interface
+  - StreamChunk interface
+  - PipelineStage type (union of status message strings)
+  - ConfidenceLevel type ('high' | 'medium' | 'low' | 'declined')
+
+lib/constants.ts must define:
+  - TICKERS: array of { value, label, fullName }
+    Include: AAPL (Apple), MSFT (Microsoft), TSLA (Tesla),
+             GOOGL (Alphabet), AMZN (Amazon)
+  - FILING_TYPES: array of { value, label, description }
+    Include: 10-K (Annual Report), 10-Q (Quarterly Report),
+             8-K (Current Report)
+  - FISCAL_PERIODS: array of strings
+    Include: FY2025, FY2024, Q3 2025, Q2 2025, Q1 2025,
+             Q4 2024, Q3 2024
+  - EXAMPLE_QUERIES: array of { query, description }
+    Include at minimum:
+    · "What was [TICKER]'s total revenue and net income?"
+    · "What AI-related risk factors were disclosed?"
+    · "How did operating margin change year over year?"
+    · "What did management say about future guidance?"
+    · "Were there any goodwill impairments or write-downs?"
+  - PIPELINE_STAGES: ordered array of status messages shown
+    during query processing:
+    · "Encoding query..."
+    · "Retrieving candidate chunks..."
+    · "Reranking with cross-encoder..."
+    · "Enforcing citations..."
+    · "Generating grounded answer..."
+
+No visual output for this section — verify with:
+  ┌─ RUN ───────────────────────────────────────────────────────┐
+  │  $ npx tsc --noEmit                                          │
+  └──────────────────────────────────────────────────────────────┘
+  ✅ Expected: 0 errors, 0 warnings.
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 3 — API LAYER & SSE HOOK
+────────────────────────────────────────────────────────────────────────────
+
+Build lib/api.ts and hooks/useFinRAGQuery.ts.
+This is the most technically important section — get it right.
+
+lib/api.ts responsibilities:
+  - checkHealth(): Promise<boolean>
+    Calls GET /healthz, returns true/false, never throws.
+  - streamQuery(query, filters, callbacks): void
+    Opens SSE stream to POST /query.
+    Accepts callbacks:
+      onStage(stage: PipelineStage): void
+      onToken(token: string): void
+      onCitation(citation: Citation): void
+      onComplete(response: QueryResponse): void
+      onDecline(reason: string): void
+      onError(error: string): void
+    Handles: connection timeout (30s), malformed JSON chunks,
+    backend offline, invalid API key (401).
+
+hooks/useFinRAGQuery.ts responsibilities:
+  - Manages all state: answer, citations, confidence,
+    isLoading, currentStage, declined, declineReason, error
+  - Exposes: { submit, reset, ...state }
+  - submit() calls api.streamQuery with the current filters
+  - reset() clears all state back to initial
+
+MOCK MODE — if backend is offline, api.ts must have a
+  MOCK_MODE constant (boolean, default false).
+  When true, streamQuery simulates the SSE stream with:
+  - 500ms delay then onStage callbacks cycling through stages
+  - Simulated token stream spelling out a fake Apple answer
+  - 3 mock citations with realistic metadata
+  - confidence: 0.92, declined: false
+  This allows full frontend development without a live backend.
+
+Verify with a simple test script (not Jest — just a .ts file):
+  ┌─ RUN ───────────────────────────────────────────────────────┐
+  │  $ npx tsx lib/api.ts                                        │
+  └──────────────────────────────────────────────────────────────┘
+  ✅ Expected: health check result printed to console.
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 4 — DESIGN SYSTEM & GLOBAL STYLES
+────────────────────────────────────────────────────────────────────────────
+
+Establish the visual foundation before building any components.
+
+Design direction: Financial data terminal — dark, dense, precise.
+Not a chatbot. Not a consumer app. A professional research tool.
+
+Color system (define as CSS variables in globals.css):
+  --bg-base: #0a0a0f         (page background)
+  --bg-panel: #12121a        (cards, panels)
+  --bg-elevated: #1a1a26     (inputs, hover states)
+  --border: #1e1e2e          (all borders)
+  --border-active: #3b82f6   (focused/active borders)
+  --text-primary: #e2e8f0    (main text)
+  --text-secondary: #94a3b8  (labels, metadata)
+  --text-muted: #475569       (placeholders, hints)
+  --accent: #3b82f6          (primary blue — interactive)
+  --accent-hover: #2563eb
+  --citation-bg: #1e3a5f
+  --citation-text: #93c5fd
+  --confidence-high: #22c55e
+  --confidence-mid: #eab308
+  --confidence-low: #ef4444
+  --decline-bg: #1a0a0a
+  --decline-border: #7f1d1d
+  --decline-text: #fca5a5
+
+Typography:
+  Body/prose: 'Inter' (import from Google Fonts)
+  Data/numbers/code/citations: 'IBM Plex Mono'
+  Add both to layout.tsx via next/font/google
+
+After applying styles, verify the page background is
+#0a0a0f and Inter is loading correctly in the browser.
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 5 — SIDEBAR COMPONENT
+────────────────────────────────────────────────────────────────────────────
+
+Build components/Sidebar.tsx.
+
+Layout: fixed left column, 280px wide, full height,
+bg-panel, border-right border color.
+
+Contains in order from top:
+  1. Logo/wordmark at top: "FinRAG" in IBM Plex Mono,
+     accent blue, with a small subtitle: "SEC Filing Research"
+
+  2. Section label: "RESEARCH SCOPE" in small caps,
+     text-muted, letter-spacing wide
+
+  3. Company selector
+     - Label: "Company"
+     - Styled select dropdown
+     - Options from TICKERS constant
+     - Shows full company name as selected value
+
+  4. Filing type selector
+     - Label: "Filing Type"
+     - Options from FILING_TYPES constant
+     - Small description text below selected value
+
+  5. Fiscal period selector
+     - Label: "Period"
+     - Options from FISCAL_PERIODS constant
+
+  6. Divider
+
+  7. Section label: "EXAMPLE QUERIES"
+
+  8. List of example query buttons
+     - Each is a small text button, left-aligned
+     - On click: calls onExampleSelect(query) prop
+     - Shows the query description, not the full query text
+     - Truncate to one line with ellipsis
+
+  9. Bottom of sidebar: backend status indicator
+     - Small dot (green/red) + text "Backend online" or
+       "Backend offline — using mock data"
+     - Calls checkHealth() on mount, updates every 30s
+
+Props interface:
+  {
+    filters: QueryFilters
+    onFiltersChange: (filters: QueryFilters) => void
+    onExampleSelect: (query: string) => void
+  }
+
+Verify: sidebar renders correctly at localhost:3000,
+all dropdowns work, selections update state.
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 6 — CONFIDENCE BADGE & STATUS MESSAGE
+────────────────────────────────────────────────────────────────────────────
+
+Build components/ConfidenceBadge.tsx and
+components/StatusMessage.tsx — small, reusable components.
+
+ConfidenceBadge.tsx:
+  Props: { confidence: number | null, declined: boolean }
+  Behavior:
+    - If declined: red badge, text "Insufficient Evidence"
+    - If confidence > 0.80: green badge, shows score e.g. "0.94"
+    - If 0.50–0.80: yellow badge, shows score
+    - If < 0.50: red badge, shows score
+    - If null (loading): grey badge, text "—"
+  Style: rounded pill, monospace font for number,
+         colored background at 15% opacity, colored border,
+         colored text. Small size — this is metadata, not hero.
+
+StatusMessage.tsx:
+  Props: { stage: PipelineStage | null, isLoading: boolean }
+  Behavior:
+    - Shows current pipeline stage with a pulsing dot indicator
+    - Cycles through PIPELINE_STAGES visually as they arrive
+    - When not loading: renders nothing (null)
+  Style: small text, text-secondary color, monospace font,
+         pulsing animation on the dot (CSS keyframes)
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 7 — CITATION CHIP & CITATION DRAWER
+────────────────────────────────────────────────────────────────────────────
+
+Build components/CitationChip.tsx and
+components/CitationDrawer.tsx.
+
+CitationChip.tsx:
+  Props: { citation: Citation, onClick: () => void, index: number }
+  Renders as: [AAPL · 10-K · MD&A · p.42]
+  Style: citation-bg, citation-text, monospace font,
+         rounded, small padding, cursor pointer,
+         hover: slightly lighter background
+         inline-block so it sits naturally in text flow
+
+CitationDrawer.tsx:
+  Props: {
+    citation: Citation | null,
+    isOpen: boolean,
+    onClose: () => void
+  }
+  Layout:
+    - Slides in from the right, 380px wide, full height
+    - Overlay backdrop (semi-transparent) behind it
+    - Close button (×) top right
+    - Header: ticker · filing type badge · section name
+    - Subheader: "Page [N]" in monospace
+    - Divider
+    - Body: the full citation text, styled like a document
+      excerpt — slightly different background, serif-adjacent
+      feel, good line-height, quotation marks around it
+    - Footer: "View original filing on SEC EDGAR →" as a link
+      constructed as:
+      https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany
+      &CIK=[ticker]&type=[filing_type]&dateb=&owner=include&count=10
+  Animation: CSS transform translateX — drawer slides in/out,
+             not a hard appear/disappear
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 8 — DECLINE STATE COMPONENT
+────────────────────────────────────────────────────────────────────────────
+
+Build components/DeclineState.tsx.
+
+This component is shown instead of an answer when
+declined = true. It must look intentional — not like
+an error page. It should communicate trust, not failure.
+
+Layout:
+  - Icon: a small shield or lock icon (use an SVG inline,
+    no icon library dependency)
+  - Heading: "No Sufficient Evidence Found"
+  - Subtext: "FinRAG reviewed the selected [TICKER] [FILING_TYPE]
+    filing for [PERIOD] and could not find chunks that
+    adequately support an answer to your question."
+  - If decline_reason is present: show it in a styled
+    blockquote below
+  - Separator
+  - Footer message: "This is by design. FinRAG is built to
+    decline rather than generate unsupported answers.
+    Try rephrasing your question or selecting a different
+    filing period."
+  - Optionally: a "Try a different question" button that
+    calls onReset prop
+
+Style: decline-bg, decline-border as left border,
+       decline-text for heading. The overall feel should
+       be calm and deliberate — not alarming.
+
+Props: {
+  ticker: string,
+  filingType: string,
+  period: string,
+  declineReason: string | null,
+  onReset: () => void
+}
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 9 — MAIN QUERY PANEL
+────────────────────────────────────────────────────────────────────────────
+
+Build components/QueryPanel.tsx — the central component.
+
+This is the most complex component. Build it carefully.
+
+Layout (flex column, fills remaining height after sidebar):
+  ┌────────────────────────────────────────────┐
+  │  [Header bar: current scope + confidence]  │
+  ├────────────────────────────────────────────┤
+  │                                            │
+  │  [Answer area — scrollable, fills space]   │
+  │                                            │
+  ├────────────────────────────────────────────┤
+  │  [Status message — only during loading]    │
+  ├────────────────────────────────────────────┤
+  │  [Query input + submit button]             │
+  └────────────────────────────────────────────┘
+
+HEADER BAR:
+  - Left: current scope display —
+    "AAPL · 10-K · FY2025" in monospace, text-secondary
+  - Right: ConfidenceBadge component
+
+ANSWER AREA:
+  Four possible states:
+
+  STATE 1 — Empty (no query yet):
+    Centered in the space:
+    - Large FinRAG wordmark (subtle, text-muted)
+    - Tagline: "Ask anything about SEC filings.
+      Every answer is grounded in evidence."
+    - Three example query cards as clickable tiles
+
+  STATE 2 — Loading (isLoading = true):
+    - StatusMessage component showing current pipeline stage
+    - Answer text streaming in with a blinking cursor at end
+    - Citation chips appearing inline as they arrive
+    - The text renders progressively — not all at once
+
+  STATE 3 — Answer received (declined = false):
+    - Full answer text with citation chips inline
+    - Below the answer: a citations list section
+      Heading: "SOURCES" in small caps, text-muted
+      Each citation as a larger card showing:
+        ticker · type · section · page
+        First 120 chars of chunk text, truncated
+        "View excerpt →" that opens the CitationDrawer
+    - ConfidenceBadge visible in header
+
+  STATE 4 — Declined (declined = true):
+    - DeclineState component fills the answer area
+    - No answer text, no citations list
+
+QUERY INPUT:
+  - Textarea (not input) — allows multi-line questions
+  - Placeholder: "Ask a question about the selected filing..."
+  - Auto-resize up to 4 lines, then scroll
+  - Submit button: "Research" label, accent blue,
+    disabled when isLoading or query is empty
+  - Keyboard: Cmd/Ctrl + Enter submits
+  - Character count shown when > 200 chars
+  - Below input: small text showing current scope:
+    "Searching AAPL 10-K FY2025"
+
+Props:
+  {
+    filters: QueryFilters
+    onExampleSelect: (query: string) => void
+  }
+  (uses useFinRAGQuery hook internally)
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 10 — ROOT LAYOUT & PAGE ASSEMBLY
+────────────────────────────────────────────────────────────────────────────
+
+Wire everything together in app/page.tsx and app/layout.tsx.
+
+app/layout.tsx:
+  - Dark background (#0a0a0f) on html and body
+  - Inter + IBM Plex Mono loaded via next/font/google
+  - No default Next.js styles
+  - Page title: "FinRAG — SEC Filing Research"
+  - Favicon: simple text favicon "FR" (no image needed)
+
+app/page.tsx:
+  - Manages top-level state: filters, selectedCitation,
+    drawerOpen, exampleQuery
+  - Layout: flex row, full viewport height, no scroll on body
+    [Sidebar 280px fixed] [QueryPanel fills remaining space]
+  - CitationDrawer rendered at page level (not inside
+    QueryPanel) so it overlays everything correctly
+  - When CitationChip is clicked → set selectedCitation,
+    set drawerOpen = true
+  - When drawer closes → set drawerOpen = false,
+    clear selectedCitation after animation completes
+
+Final verification:
+  ┌─ RUN ───────────────────────────────────────────────────────┐
+  │  $ npm run dev                                               │
+  └──────────────────────────────────────────────────────────────┘
+
+  Walk through this checklist:
+  □ Page loads with dark background, no white flash
+  □ Sidebar shows all three dropdowns with correct options
+  □ Backend status indicator shows correct state
+  □ Example queries in sidebar populate the query input
+  □ Submitting a query shows pipeline stage messages
+  □ Answer streams in progressively
+  □ Citation chips appear inline in answer text
+  □ Clicking a citation chip opens the drawer
+  □ Drawer shows chunk text and EDGAR link
+  □ Drawer closes cleanly with animation
+  □ Confidence badge shows correct color for the score
+  □ Decline state renders correctly (test with mock)
+  □ Reset clears everything back to empty state
+  □ Cmd+Enter submits the query
+  □ Changing company/period in sidebar updates scope display
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 11 — MOCK MODE FULL TEST
+────────────────────────────────────────────────────────────────────────────
+
+Before connecting to the live backend, run the complete
+flow in MOCK MODE to verify every UI state works.
+
+Set MOCK_MODE = true in lib/api.ts.
+
+Run these four test scenarios and verify each:
+
+SCENARIO A — Successful answer with citations
+  Query: "What was Apple's revenue for FY2025?"
+  Expected:
+  - All 5 pipeline stages cycle through
+  - Answer streams in progressively
+  - 3 citation chips appear inline
+  - Confidence badge shows green (> 0.80)
+  - Citations list shows 3 source cards
+  - Clicking each chip opens drawer with chunk text
+
+SCENARIO B — Declined answer
+  Temporarily modify mock to return declined: true,
+  decline_reason: "No revenue figures found in Q1 2025 10-Q"
+  Expected:
+  - Pipeline stages still cycle
+  - DeclineState component renders instead of answer
+  - Red confidence badge shows "Insufficient Evidence"
+  - Decline reason appears in the blockquote
+  - "Try a different question" button resets correctly
+
+SCENARIO C — Backend offline
+  Set checkHealth() to return false
+  Expected:
+  - Sidebar status dot is red: "Backend offline"
+  - Queries still work via mock data (no crash)
+
+SCENARIO D — Long answer stress test
+  Modify mock to return a 500-word answer with 8 citations
+  Expected:
+  - Answer area scrolls correctly
+  - All 8 citation chips render inline
+  - Citations list shows all 8 sources
+  - No layout breaking
+
+After all four scenarios pass, set MOCK_MODE = false
+and connect to the live backend.
+
+────────────────────────────────────────────────────────────────────────────
+SECTION 12 — LIVE BACKEND CONNECTION & FINAL DEMO
+────────────────────────────────────────────────────────────────────────────
+
+Connect to the live FastAPI backend and run a real query.
+
+Pre-flight:
+  ┌─ RUN ───────────────────────────────────────────────────────┐
+  │  $ curl http://localhost:8000/healthz                        │
+  └──────────────────────────────────────────────────────────────┘
+  Must return { "status": "ok" } before proceeding.
+
+Verify .env.local has the correct FINRAG_API_KEY.
+  (This is the key that was auto-generated during the
+  backend audit and saved in the backend .env)
+
+Run the live demo sequence:
+
+  DEMO QUERY 1 — Happy path with citations
+  Company: AAPL · Filing: 10-K · Period: FY2025
+  Query: "What was Apple's total revenue, net income,
+          and services revenue?"
+  Expected: grounded answer with 3+ citations,
+            confidence > 0.80, no declined state
+
+  DEMO QUERY 2 — Out of scope (tests decline behavior)
+  Same filing scope
+  Query: "What is Apple's current stock price?"
+  Expected: declined = true, DeclineState renders,
+            system does not hallucinate a stock price
+
+  DEMO QUERY 3 — Risk factor extraction
+  Company: TSLA · Filing: 10-K · Period: FY2024
+  Query: "What risks related to autonomous driving
+          were disclosed in Tesla's annual report?"
+  Expected: answer cites Risk Factors section,
+            multiple citations, each with section = "Risk Factors"
+
+After all three pass, the local MVP is complete.
+
+══════════════════════════════════════════════════════════════════════════════
+FINAL DELIVERABLE CHECKLIST
+══════════════════════════════════════════════════════════════════════════════
+
+Before declaring the frontend complete, verify:
+
+  □ npm run dev starts with 0 TypeScript errors
+  □ npm run build completes successfully (no build errors)
+  □ All 4 mock scenarios pass
+  □ All 3 live demo queries produce correct behavior
+  □ No hardcoded API keys in any component file
+  □ No console.log statements left in production code
+  □ All components have clear prop type definitions
+  □ Citation drawer opens and closes with animation
+  □ Decline state looks intentional, not like an error
+  □ Backend status indicator reflects real health state
+  □ The UI works at 1280px, 1440px, and 1920px widths
+
+══════════════════════════════════════════════════════════════════════════════
+MOCK MODE REFERENCE
+══════════════════════════════════════════════════════════════════════════════
+
+If the backend is offline at any point, use this mock
+response shape in lib/api.ts to keep development moving:
+
+  Mock answer:
+  "For fiscal year 2025, Apple reported total net sales of
+  $391.035 billion [1]. Net income was $93.736 billion [2].
+  Services net sales reached $96.169 billion, representing
+  approximately 25% of total revenue [3]."
+
+  Mock citations (3):
+  [1] { ticker: "AAPL", filing_type: "10-K", section: "MD&A",
+        page: 42, text: "Total net sales were $391.035 billion
+        for fiscal 2025, an increase of 4% compared to
+        fiscal 2024..." }
+  [2] { ticker: "AAPL", filing_type: "10-K", section: "Consolidated
+        Statements of Operations", page: 51, text: "Net income
+        $93,736 million for the year ended September 27, 2025..." }
+  [3] { ticker: "AAPL", filing_type: "10-K", section: "MD&A —
+        Services", page: 44, text: "Services net sales increased
+        to $96.169 billion during fiscal 2025..." }
+
+  Mock confidence: 0.94
+  Mock declined: false
+
+══════════════════════════════════════════════════════════════════════════════
+BEGIN
+══════════════════════════════════════════════════════════════════════════════
+
+Start with STEP 0.
+Check for existing Next.js project.
+Check backend health.
+Present the build plan.
+Wait for confirmation before starting Section 1.
