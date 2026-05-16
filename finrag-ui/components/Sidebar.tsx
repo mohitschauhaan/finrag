@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import { checkHealth } from "@/lib/api";
-import { TICKERS, FILING_TYPES, FISCAL_PERIODS, EXAMPLE_QUERIES } from "@/lib/constants";
+import { useEffect, useState } from "react";
+import { getAvailableFilings } from "@/lib/api";
+import { TICKERS, FILING_TYPES, EXAMPLE_QUERIES } from "@/lib/constants";
 import type { QueryFilters } from "@/lib/types";
 
 interface SidebarProps {
@@ -11,139 +11,238 @@ interface SidebarProps {
   onExampleSelect: (query: string) => void;
 }
 
+function formatFilingDate(dateStr: string): string {
+  if (!dateStr) return "Unknown";
+  try {
+    const d = new Date(dateStr + "T00:00:00");
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  } catch {
+    return dateStr;
+  }
+}
+
 export default function Sidebar({ filters, onFiltersChange, onExampleSelect }: SidebarProps) {
-  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [availableFilings, setAvailableFilings] = useState<Record<string, Record<string, string[]>>>({});
+  const [loadingFilings, setLoadingFilings] = useState(true);
 
   useEffect(() => {
-    const check = async () => {
-      const ok = await checkHealth();
-      setBackendOnline(ok);
+    const load = async () => {
+      setLoadingFilings(true);
+      const data = await getAvailableFilings();
+      setAvailableFilings(data);
+      setLoadingFilings(false);
     };
-    check();
-    intervalRef.current = setInterval(check, 30_000);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
+    load();
   }, []);
 
-  const selectedTicker = TICKERS.find((t) => t.value === filters.ticker);
-  const selectedFilingType = FILING_TYPES.find((f) => f.value === filters.filing_type);
+  const availableDates = availableFilings[filters.ticker]?.[filters.filing_type] ?? [];
+  const hasData = availableDates.length > 0;
+  const availableFormTypes = availableFilings[filters.ticker] ? Object.keys(availableFilings[filters.ticker]) : [];
+
+  useEffect(() => {
+    if (loadingFilings) return;
+    if (availableDates.length > 0) {
+      if (!availableDates.includes(filters.fiscal_period)) {
+        onFiltersChange({ ...filters, fiscal_period: availableDates[0] });
+      }
+    } else {
+      onFiltersChange({ ...filters, fiscal_period: "" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.ticker, filters.filing_type, loadingFilings]);
 
   return (
-    <aside
-      style={{
-        width: 280,
-        minWidth: 280,
-        height: "100vh",
-        background: "var(--bg-panel)",
-        borderRight: "1px solid var(--border)",
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-      }}
-    >
-      {/* Logo */}
-      <div style={{ padding: "20px 20px 16px", borderBottom: "1px solid var(--border)" }}>
-        <div
-          className="font-mono"
-          style={{ fontSize: "1.375rem", fontWeight: 600, color: "var(--accent)", letterSpacing: "-0.02em" }}
-        >
-          FinRAG
-        </div>
-        <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 3, letterSpacing: "0.05em" }}>
-          SEC FILING RESEARCH
+    <aside style={{
+      width: "var(--sidebar-w)",
+      minWidth: "var(--sidebar-w)",
+      height: "100vh",
+      background: "var(--bg-panel)",
+      borderRight: "1px solid var(--border)",
+      display: "flex",
+      flexDirection: "column",
+      zIndex: 10,
+    }}>
+      {/* ── Header ─────────────────────────────────── */}
+      <div style={{
+        padding: "24px 20px",
+        borderBottom: "1px solid var(--border)",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{
+            width: 20, height: 20,
+            background: "var(--text-primary)",
+            borderRadius: 4,
+          }} />
+          <div style={{
+            fontSize: "0.95rem",
+            fontWeight: 600,
+            letterSpacing: "-0.01em",
+            color: "var(--text-primary)",
+          }}>
+            FinRAG
+          </div>
         </div>
       </div>
 
-      {/* Filters */}
-      <div style={{ padding: "16px 16px 0", flex: 1, overflowY: "auto" }}>
-        <div className="text-label" style={{ marginBottom: 12 }}>Research Scope</div>
-
-        {/* Company */}
-        <div style={{ marginBottom: 14 }}>
-          <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-secondary)", marginBottom: 6 }}>
+      {/* ── Filters ──────────────────────────────── */}
+      <div style={{ padding: "20px 16px", flex: 1, overflowY: "auto" }}>
+        
+        {/* Company Selection */}
+        <div style={{ marginBottom: 20 }}>
+          <label style={{
+            display: "block",
+            fontSize: "0.65rem",
+            fontWeight: 500,
+            color: "var(--text-muted)",
+            textTransform: "uppercase",
+            letterSpacing: "0.05em",
+            marginBottom: 8,
+          }}>
             Company
           </label>
           <select
-            className="finrag-select"
+            className="premium-select font-mono"
             value={filters.ticker}
-            onChange={(e) => onFiltersChange({ ...filters, ticker: e.target.value })}
+            onChange={(e) => onFiltersChange({ ...filters, ticker: e.target.value, fiscal_period: "" })}
+            style={{ fontSize: "0.8125rem" }}
           >
             {TICKERS.map((t) => (
-              <option key={t.value} value={t.value}>{t.fullName}</option>
+              <option key={t.value} value={t.value}>{t.value} — {t.fullName}</option>
             ))}
           </select>
         </div>
 
-        {/* Filing Type */}
-        <div style={{ marginBottom: 14 }}>
-          <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-secondary)", marginBottom: 6 }}>
+        {/* Filing Type Selection */}
+        <div style={{ marginBottom: 20 }}>
+          <label style={{
+            display: "block",
+            fontSize: "0.65rem",
+            fontWeight: 500,
+            color: "var(--text-muted)",
+            textTransform: "uppercase",
+            letterSpacing: "0.05em",
+            marginBottom: 8,
+          }}>
             Filing Type
           </label>
-          <select
-            className="finrag-select"
-            value={filters.filing_type}
-            onChange={(e) => onFiltersChange({ ...filters, filing_type: e.target.value })}
-          >
-            {FILING_TYPES.map((f) => (
-              <option key={f.value} value={f.value}>{f.label} — {f.description}</option>
-            ))}
-          </select>
-          {selectedFilingType && (
-            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 4 }}>
-              {selectedFilingType.description}
+          <div style={{ display: "flex", gap: 6 }}>
+            {FILING_TYPES.map((f) => {
+              const active = filters.filing_type === f.value;
+              const available = !loadingFilings && availableFormTypes.includes(f.value);
+              return (
+                <button
+                  key={f.value}
+                  onClick={() => onFiltersChange({ ...filters, filing_type: f.value, fiscal_period: "" })}
+                  className="font-mono"
+                  style={{
+                    flex: 1,
+                    padding: "6px 0",
+                    background: active ? "var(--text-primary)" : "transparent",
+                    color: active ? "var(--bg-base)" : available ? "var(--text-secondary)" : "var(--text-faint)",
+                    border: `1px solid ${active ? "var(--text-primary)" : "var(--border)"}`,
+                    borderRadius: 6,
+                    fontSize: "0.75rem",
+                    cursor: available || active ? "pointer" : "not-allowed",
+                    transition: "all 0.2s ease",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!active && (available || active)) {
+                      (e.currentTarget as HTMLButtonElement).style.background = "var(--bg-hover)";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!active) {
+                      (e.currentTarget as HTMLButtonElement).style.background = "transparent";
+                    }
+                  }}
+                >
+                  {f.value}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Period Selection */}
+        <div style={{ marginBottom: 24 }}>
+          <label style={{
+            display: "block",
+            fontSize: "0.65rem",
+            fontWeight: 500,
+            color: "var(--text-muted)",
+            textTransform: "uppercase",
+            letterSpacing: "0.05em",
+            marginBottom: 8,
+          }}>
+            Filing Period
+          </label>
+          {loadingFilings ? (
+            <div className="shimmer" style={{ height: 34, borderRadius: 6 }} />
+          ) : hasData ? (
+            <select
+              className="premium-select"
+              value={filters.fiscal_period}
+              onChange={(e) => onFiltersChange({ ...filters, fiscal_period: e.target.value })}
+            >
+              {availableDates.map((d) => (
+                <option key={d} value={d}>
+                  {formatFilingDate(d)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div style={{
+              fontSize: "0.75rem",
+              color: "var(--text-muted)",
+              padding: "8px 12px",
+              border: "1px dashed var(--border)",
+              borderRadius: 6,
+            }}>
+              No data available for {filters.ticker} {filters.filing_type}
             </div>
           )}
         </div>
 
-        {/* Period */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-secondary)", marginBottom: 6 }}>
-            Period
-          </label>
-          <select
-            className="finrag-select"
-            value={filters.fiscal_period}
-            onChange={(e) => onFiltersChange({ ...filters, fiscal_period: e.target.value })}
-          >
-            {FISCAL_PERIODS.map((p) => (
-              <option key={p} value={p}>{p}</option>
-            ))}
-          </select>
-        </div>
+        <div style={{ height: 1, background: "var(--border)", margin: "24px 0" }} />
 
-        {/* Divider */}
-        <div style={{ borderTop: "1px solid var(--border)", marginBottom: 16 }} />
-
-        {/* Example Queries */}
-        <div className="text-label" style={{ marginBottom: 10 }}>Example Queries</div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        {/* Examples */}
+        <label style={{
+          display: "block",
+          fontSize: "0.65rem",
+          fontWeight: 500,
+          color: "var(--text-muted)",
+          textTransform: "uppercase",
+          letterSpacing: "0.05em",
+          marginBottom: 12,
+        }}>
+          Suggestions
+        </label>
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           {EXAMPLE_QUERIES.map((eq, i) => (
             <button
               key={i}
               onClick={() => onExampleSelect(eq.query)}
               style={{
-                background: "none",
-                border: "none",
-                color: "var(--text-secondary)",
-                fontSize: "0.78rem",
                 textAlign: "left",
-                padding: "6px 8px",
-                borderRadius: 5,
+                background: "transparent",
+                border: "none",
+                padding: "8px 10px",
+                borderRadius: 6,
+                color: "var(--text-secondary)",
+                fontSize: "0.75rem",
                 cursor: "pointer",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-                transition: "background 150ms, color 150ms",
+                transition: "all 0.2s ease",
               }}
               onMouseEnter={(e) => {
-                (e.target as HTMLButtonElement).style.background = "var(--bg-elevated)";
-                (e.target as HTMLButtonElement).style.color = "var(--text-primary)";
+                const el = e.currentTarget as HTMLButtonElement;
+                el.style.background = "var(--bg-hover)";
+                el.style.color = "var(--text-primary)";
               }}
               onMouseLeave={(e) => {
-                (e.target as HTMLButtonElement).style.background = "none";
-                (e.target as HTMLButtonElement).style.color = "var(--text-secondary)";
+                const el = e.currentTarget as HTMLButtonElement;
+                el.style.background = "transparent";
+                el.style.color = "var(--text-secondary)";
               }}
-              title={eq.query}
             >
               {eq.description}
             </button>
@@ -151,38 +250,6 @@ export default function Sidebar({ filters, onFiltersChange, onExampleSelect }: S
         </div>
       </div>
 
-      {/* Backend status */}
-      <div
-        style={{
-          padding: "12px 16px",
-          borderTop: "1px solid var(--border)",
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-        }}
-      >
-        <div
-          style={{
-            width: 7,
-            height: 7,
-            borderRadius: "50%",
-            background:
-              backendOnline === null
-                ? "var(--text-muted)"
-                : backendOnline
-                ? "var(--confidence-high)"
-                : "var(--confidence-low)",
-            flexShrink: 0,
-          }}
-        />
-        <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-          {backendOnline === null
-            ? "Checking backend..."
-            : backendOnline
-            ? "Backend online"
-            : "Backend offline — mock mode"}
-        </span>
-      </div>
     </aside>
   );
 }

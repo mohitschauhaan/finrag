@@ -10,42 +10,43 @@ export default function CitationChip({ citation, onClick, index }: CitationChipP
   return (
     <button
       onClick={onClick}
+      title={`${citation.ticker} · ${citation.filing_type} · ${citation.section} · p.${citation.page}`}
       className="font-mono"
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 4,
-        fontSize: "0.68rem",
+        gap: 6,
+        fontSize: "0.6875rem",
         fontWeight: 500,
-        padding: "2px 7px",
+        padding: "2px 8px",
         borderRadius: 4,
-        background: "var(--citation-bg)",
-        color: "var(--citation-text)",
-        border: "1px solid rgba(147,197,253,0.2)",
+        background: "var(--bg-hover)",
+        color: "var(--text-secondary)",
+        border: "1px solid var(--border)",
         cursor: "pointer",
         verticalAlign: "middle",
-        margin: "0 2px",
-        transition: "background 150ms",
+        margin: "0 4px",
+        transition: "all 0.2s ease",
         whiteSpace: "nowrap",
+        position: "relative",
+        top: "-1px",
       }}
       onMouseEnter={(e) => {
-        (e.currentTarget as HTMLButtonElement).style.background = "#254d73";
+        const el = e.currentTarget as HTMLButtonElement;
+        el.style.background = "var(--text-primary)";
+        el.style.color = "var(--bg-base)";
+        el.style.borderColor = "var(--text-primary)";
       }}
       onMouseLeave={(e) => {
-        (e.currentTarget as HTMLButtonElement).style.background = "var(--citation-bg)";
+        const el = e.currentTarget as HTMLButtonElement;
+        el.style.background = "var(--bg-hover)";
+        el.style.color = "var(--text-secondary)";
+        el.style.borderColor = "var(--border)";
       }}
-      title={`${citation.ticker} · ${citation.filing_type} · ${citation.section} · p.${citation.page}`}
     >
-      <span style={{ opacity: 0.6 }}>[{index}]</span>
+      <span>[{index}]</span>
+      <span style={{ opacity: 0.5 }}>·</span>
       <span>{citation.ticker}</span>
-      <span style={{ opacity: 0.5 }}>·</span>
-      <span>{citation.filing_type}</span>
-      <span style={{ opacity: 0.5 }}>·</span>
-      <span style={{ maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis" }}>
-        {citation.section}
-      </span>
-      <span style={{ opacity: 0.5 }}>·</span>
-      <span>p.{citation.page}</span>
     </button>
   );
 }

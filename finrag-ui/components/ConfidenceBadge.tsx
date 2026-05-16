@@ -13,56 +13,37 @@ function getLevel(confidence: number | null, declined: boolean): ConfidenceLevel
   return "low";
 }
 
-const LEVEL_STYLES: Record<ConfidenceLevel, { bg: string; border: string; text: string }> = {
-  high:     { bg: "rgba(34,197,94,0.12)",  border: "rgba(34,197,94,0.35)",  text: "var(--confidence-high)" },
-  medium:   { bg: "rgba(234,179,8,0.12)",  border: "rgba(234,179,8,0.35)",  text: "var(--confidence-mid)" },
-  low:      { bg: "rgba(239,68,68,0.12)",  border: "rgba(239,68,68,0.35)",  text: "var(--confidence-low)" },
-  declined: { bg: "rgba(239,68,68,0.12)",  border: "rgba(239,68,68,0.35)",  text: "var(--confidence-low)" },
+const LEVEL_CONFIG: Record<ConfidenceLevel, { color: string; label: string }> = {
+  high:     { color: "var(--text-primary)", label: "High" },
+  medium:   { color: "var(--text-secondary)", label: "Med" },
+  low:      { color: "var(--danger)", label: "Low" },
+  declined: { color: "var(--danger)", label: "—" },
 };
 
 export default function ConfidenceBadge({ confidence, declined }: ConfidenceBadgeProps) {
   const level = getLevel(confidence, declined);
-  const { bg, border, text } = LEVEL_STYLES[level];
+  const cfg = LEVEL_CONFIG[level];
 
-  const label =
-    declined
-      ? "Insufficient Evidence"
-      : confidence === null
-      ? "—"
-      : confidence.toFixed(2);
+  const scoreLabel = declined
+    ? "Declined"
+    : confidence === null
+    ? "—"
+    : `${(confidence * 100).toFixed(0)}%`;
 
   return (
-    <span
+    <div
       className="font-mono"
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 5,
-        fontSize: "0.7rem",
+        gap: 6,
+        fontSize: "0.6875rem",
         fontWeight: 500,
-        padding: "3px 9px",
-        borderRadius: 20,
-        background: bg,
-        border: `1px solid ${border}`,
-        color: text,
-        whiteSpace: "nowrap",
+        color: cfg.color,
       }}
     >
-      <span
-        style={{
-          width: 5,
-          height: 5,
-          borderRadius: "50%",
-          background: text,
-          flexShrink: 0,
-        }}
-      />
-      {!declined && confidence !== null && (
-        <span style={{ color: "var(--text-muted)", marginRight: 1 }}>
-          {level === "high" ? "High" : level === "medium" ? "Med" : "Low"}
-        </span>
-      )}
-      {label}
-    </span>
+      <span style={{ color: "var(--text-muted)" }}>Confidence</span>
+      <span>{scoreLabel}</span>
+    </div>
   );
 }

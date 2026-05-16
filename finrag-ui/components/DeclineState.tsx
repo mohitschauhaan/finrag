@@ -7,11 +7,7 @@ interface DeclineStateProps {
 }
 
 export default function DeclineState({
-  ticker,
-  filingType,
-  period,
-  declineReason,
-  onReset,
+  ticker, filingType, period, declineReason, onReset,
 }: DeclineStateProps) {
   return (
     <div
@@ -22,126 +18,47 @@ export default function DeclineState({
         alignItems: "center",
         justifyContent: "center",
         height: "100%",
-        padding: "40px 48px",
-        textAlign: "center",
+        padding: "48px",
       }}
     >
-      <div
-        style={{
-          background: "var(--decline-bg)",
-          border: "1px solid var(--decline-border)",
-          borderRadius: 12,
-          padding: "36px 40px",
-          maxWidth: 520,
-          width: "100%",
-        }}
-      >
-        {/* Shield icon */}
-        <div style={{ marginBottom: 20 }}>
-          <svg
-            width="36"
-            height="36"
-            viewBox="0 0 24 24"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            style={{ margin: "0 auto", display: "block" }}
-          >
-            <path
-              d="M12 2L3 6v6c0 5.25 3.75 10.15 9 11.25C17.25 22.15 21 17.25 21 12V6l-9-4z"
-              stroke="#7f1d1d"
-              strokeWidth="1.5"
-              fill="rgba(127,29,29,0.15)"
-            />
-            <path d="M12 8v4M12 16h.01" stroke="var(--decline-text)" strokeWidth="1.5" strokeLinecap="round" />
+      <div style={{
+        maxWidth: 480,
+        width: "100%",
+        background: "var(--bg-panel)",
+        border: "1px solid var(--border)",
+        borderRadius: 8,
+        padding: "32px",
+      }}>
+        <div style={{ marginBottom: 16 }}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm-1-11v6h2v-6h-2zm0-4v2h2V7h-2z" fill="var(--text-muted)"/>
           </svg>
         </div>
 
-        <h2
-          style={{
-            fontSize: "1.05rem",
-            fontWeight: 600,
-            color: "var(--decline-text)",
-            marginBottom: 12,
-          }}
-        >
-          No Sufficient Evidence Found
+        <h2 style={{ fontSize: "1.125rem", fontWeight: 600, color: "var(--text-primary)", marginBottom: 8 }}>
+          Insufficient Evidence
         </h2>
 
-        <p
-          style={{
-            fontSize: "0.85rem",
-            color: "var(--text-secondary)",
-            lineHeight: 1.7,
-            marginBottom: declineReason ? 20 : 0,
-          }}
-        >
-          FinRAG reviewed the selected{" "}
-          <span className="font-mono" style={{ color: "var(--citation-text)", fontSize: "0.8rem" }}>
-            {ticker} {filingType}
-          </span>{" "}
-          filing for{" "}
-          <span className="font-mono" style={{ color: "var(--citation-text)", fontSize: "0.8rem" }}>
-            {period}
-          </span>{" "}
-          and could not find chunks that adequately support an answer to your question.
+        <p style={{ fontSize: "0.875rem", color: "var(--text-secondary)", lineHeight: 1.6, marginBottom: 24 }}>
+          Could not find relevant chunks in the <span className="font-mono">{ticker} {filingType}</span> filing for <span className="font-mono">{period}</span>.
         </p>
 
         {declineReason && (
-          <blockquote
-            style={{
-              borderLeft: "2px solid var(--decline-border)",
-              paddingLeft: 14,
-              margin: "0 0 20px",
-              fontSize: "0.8rem",
-              color: "var(--decline-text)",
-              fontStyle: "italic",
-              textAlign: "left",
-            }}
-          >
+          <div style={{
+            background: "var(--bg-elevated)",
+            borderLeft: "2px solid var(--text-muted)",
+            padding: "12px 16px",
+            marginBottom: 24,
+            fontSize: "0.8125rem",
+            color: "var(--text-secondary)",
+          }}>
             {declineReason}
-          </blockquote>
+          </div>
         )}
 
-        <div
-          style={{
-            borderTop: "1px solid var(--decline-border)",
-            paddingTop: 18,
-            marginTop: declineReason ? 0 : 20,
-          }}
-        >
-          <p
-            style={{
-              fontSize: "0.78rem",
-              color: "var(--text-muted)",
-              lineHeight: 1.65,
-              marginBottom: 18,
-            }}
-          >
-            This is by design. FinRAG is built to decline rather than generate unsupported answers.
-            Try rephrasing your question or selecting a different filing period.
-          </p>
-          <button
-            onClick={onReset}
-            style={{
-              background: "rgba(127,29,29,0.2)",
-              border: "1px solid var(--decline-border)",
-              borderRadius: 6,
-              color: "var(--decline-text)",
-              fontSize: "0.8rem",
-              padding: "8px 18px",
-              cursor: "pointer",
-              transition: "background 150ms",
-            }}
-            onMouseEnter={(e) =>
-              ((e.currentTarget as HTMLButtonElement).style.background = "rgba(127,29,29,0.35)")
-            }
-            onMouseLeave={(e) =>
-              ((e.currentTarget as HTMLButtonElement).style.background = "rgba(127,29,29,0.2)")
-            }
-          >
-            Try a different question
-          </button>
-        </div>
+        <button onClick={onReset} className="btn-primary">
+          Try Another Query
+        </button>
       </div>
     </div>
   );

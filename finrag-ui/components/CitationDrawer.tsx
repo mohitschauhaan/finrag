@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import type { Citation } from "@/lib/types";
 
 interface CitationDrawerProps {
@@ -10,13 +10,8 @@ interface CitationDrawerProps {
 }
 
 export default function CitationDrawer({ citation, isOpen, onClose }: CitationDrawerProps) {
-  const drawerRef = useRef<HTMLDivElement>(null);
-
-  // Close on Escape key
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
+    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
@@ -31,160 +26,140 @@ export default function CitationDrawer({ citation, isOpen, onClose }: CitationDr
       <div
         onClick={onClose}
         style={{
-          position: "fixed",
-          inset: 0,
-          background: "rgba(0,0,0,0.55)",
+          position: "fixed", inset: 0,
+          background: "rgba(0,0,0,0.8)",
+          backdropFilter: isOpen ? "blur(4px)" : "none",
+          WebkitBackdropFilter: isOpen ? "blur(4px)" : "none",
           zIndex: 40,
           opacity: isOpen ? 1 : 0,
           pointerEvents: isOpen ? "auto" : "none",
-          transition: "opacity 250ms ease",
+          transition: "opacity 0.3s ease",
         }}
       />
 
-      {/* Drawer */}
-      <div
-        ref={drawerRef}
-        style={{
-          position: "fixed",
-          top: 0,
-          right: 0,
-          width: 380,
-          height: "100vh",
-          background: "var(--bg-panel)",
-          borderLeft: "1px solid var(--border)",
-          zIndex: 50,
-          display: "flex",
-          flexDirection: "column",
-          transform: isOpen ? "translateX(0)" : "translateX(100%)",
-          transition: isOpen
-            ? "transform 280ms cubic-bezier(0.22,1,0.36,1)"
-            : "transform 220ms ease-in",
-          overflowY: "auto",
-        }}
-      >
+      {/* Drawer panel */}
+      <div style={{
+        position: "fixed",
+        top: 0, right: 0,
+        width: 480,
+        height: "100vh",
+        background: "var(--bg-panel)",
+        borderLeft: "1px solid var(--border)",
+        zIndex: 50,
+        display: "flex",
+        flexDirection: "column",
+        transform: isOpen ? "translateX(0)" : "translateX(100%)",
+        transition: isOpen ? "transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)" : "transform 0.3s cubic-bezier(0.5, 0, 1, 0.5)",
+      }}>
         {citation && (
           <>
             {/* Header */}
-            <div
-              style={{
-                padding: "18px 20px 16px",
-                borderBottom: "1px solid var(--border)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-              }}
-            >
+            <div style={{
+              padding: "32px 32px 24px",
+              borderBottom: "1px solid var(--border)",
+              display: "flex", justifyContent: "space-between", alignItems: "flex-start",
+            }}>
               <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                  <span
-                    className="font-mono"
-                    style={{
-                      fontSize: "0.95rem",
-                      fontWeight: 600,
-                      color: "var(--text-primary)",
-                    }}
-                  >
+                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+                  <div className="font-mono" style={{ fontSize: "1.25rem", fontWeight: 600, color: "var(--text-primary)" }}>
                     {citation.ticker}
-                  </span>
-                  <span
-                    className="font-mono"
-                    style={{
-                      fontSize: "0.68rem",
-                      background: "var(--citation-bg)",
-                      color: "var(--citation-text)",
-                      padding: "2px 7px",
-                      borderRadius: 4,
-                      border: "1px solid rgba(147,197,253,0.2)",
-                    }}
-                  >
-                    {citation.filing_type}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    fontSize: "0.8rem",
+                  </div>
+                  <div className="font-mono" style={{
+                    fontSize: "0.75rem",
                     color: "var(--text-secondary)",
-                    maxWidth: 280,
-                  }}
-                >
+                    padding: "4px 8px",
+                    background: "var(--bg-hover)",
+                    borderRadius: 4,
+                  }}>
+                    {citation.filing_type}
+                  </div>
+                </div>
+                <div style={{ fontSize: "0.875rem", color: "var(--text-secondary)", lineHeight: 1.5, marginBottom: 8 }}>
                   {citation.section}
                 </div>
-                <div
-                  className="font-mono"
-                  style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 4 }}
-                >
+                <div className="font-mono" style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
                   Page {citation.page}
                 </div>
               </div>
-
-              {/* Close button */}
               <button
                 onClick={onClose}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  fontSize: "1.2rem",
-                  cursor: "pointer",
-                  padding: "0 4px",
-                  lineHeight: 1,
-                  transition: "color 150ms",
-                }}
-                onMouseEnter={(e) => ((e.target as HTMLElement).style.color = "var(--text-primary)")}
-                onMouseLeave={(e) => ((e.target as HTMLElement).style.color = "var(--text-muted)")}
+                className="btn-ghost"
+                style={{ padding: 8, height: 32, width: 32, display: "flex", alignItems: "center", justifyContent: "center" }}
               >
-                ×
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
               </button>
             </div>
 
-            {/* Body — chunk text */}
-            <div style={{ padding: "20px", flex: 1 }}>
-              <div className="text-label" style={{ marginBottom: 12 }}>
+            {/* Body */}
+            <div style={{ padding: "32px", flex: 1, overflowY: "auto" }}>
+              <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 16 }}>
                 Source Excerpt
               </div>
-              <blockquote
-                style={{
-                  background: "var(--bg-elevated)",
-                  borderLeft: "3px solid var(--accent)",
-                  borderRadius: "0 6px 6px 0",
-                  padding: "14px 16px",
-                  margin: 0,
-                  fontSize: "0.875rem",
-                  lineHeight: 1.75,
-                  color: "var(--text-primary)",
-                  fontStyle: "normal",
-                  letterSpacing: "0.01em",
-                }}
-              >
-                &ldquo;{citation.text}&rdquo;
-              </blockquote>
+              <div style={{
+                fontSize: "0.9375rem",
+                lineHeight: 1.7,
+                color: "var(--text-primary)",
+                background: "var(--bg-elevated)",
+                padding: "24px",
+                borderRadius: 8,
+                border: "1px solid var(--border)",
+              }}>
+                "{citation.text}"
+              </div>
+              
+              <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
+                <div className="font-mono" style={{
+                  fontSize: "0.75rem",
+                  color: "var(--text-muted)",
+                  background: "var(--bg-hover)",
+                  padding: "6px 10px",
+                  borderRadius: 4,
+                }}>
+                  Relevance: {typeof (citation as any).relevance_score === "number" ? `${((citation as any).relevance_score * 100).toFixed(0)}%` : "—"}
+                </div>
+                <div className="font-mono" style={{
+                  fontSize: "0.75rem",
+                  color: "var(--text-muted)",
+                  background: "var(--bg-hover)",
+                  padding: "6px 10px",
+                  borderRadius: 4,
+                }}>
+                  {citation.chunk_id?.slice(0, 12) ?? "—"}
+                </div>
+              </div>
             </div>
 
-            {/* Footer — EDGAR link */}
-            <div
-              style={{
-                padding: "14px 20px",
-                borderTop: "1px solid var(--border)",
-              }}
-            >
+            {/* Footer */}
+            <div style={{ padding: "24px 32px", borderTop: "1px solid var(--border)" }}>
               <a
                 href={edgarUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: "0.78rem",
-                  color: "var(--accent)",
+                  display: "flex", alignItems: "center", justifyContent: "space-between",
+                  padding: "16px",
+                  background: "var(--bg-elevated)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
                   textDecoration: "none",
-                  transition: "color 150ms",
+                  transition: "all 0.2s ease",
                 }}
-                onMouseEnter={(e) => ((e.target as HTMLElement).style.color = "var(--accent-hover)")}
-                onMouseLeave={(e) => ((e.target as HTMLElement).style.color = "var(--accent)")}
+                onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--bg-hover)"; }}
+                onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--bg-elevated)"; }}
               >
-                View original filing on SEC EDGAR
-                <span style={{ fontSize: "0.9rem" }}>→</span>
+                <div>
+                  <div style={{ fontSize: "0.875rem", color: "var(--text-primary)", fontWeight: 500, marginBottom: 4 }}>
+                    View on SEC EDGAR
+                  </div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                    Open original {citation.filing_type} filing
+                  </div>
+                </div>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-muted)" }}>
+                  <path d="M4 12L12 4M12 4H6M12 4V10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
               </a>
             </div>
           </>
