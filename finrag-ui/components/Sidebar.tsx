@@ -5,14 +5,49 @@ import { getAvailableFilings } from "@/lib/api";
 import { TICKERS, FILING_TYPES, EXAMPLE_QUERIES } from "@/lib/constants";
 import type { QueryFilters } from "@/lib/types";
 
-interface SidebarProps {
-  filters: QueryFilters;
-  onFiltersChange: (filters: QueryFilters) => void;
-  onExampleSelect: (query: string) => void;
-}
+// Icons
+const ChartBarIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <path d="M3 20h18M8 20V10M12 20V4M16 20v-6" />
+  </svg>
+);
+const ShieldIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+  </svg>
+);
+const TrendingUpIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M22 7l-9 9-4-4L2 19M22 7h-6M22 7v6" />
+  </svg>
+);
+const MessageIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+  </svg>
+);
+const AlertIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01" />
+  </svg>
+);
+const ArrowUpRightIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7 17L17 7M17 7H7M17 7v10" />
+  </svg>
+);
+
+const QUERY_ICONS: Record<number, React.ReactNode> = {
+  0: <ChartBarIcon />,
+  1: <ShieldIcon />,
+  2: <TrendingUpIcon />,
+  3: <MessageIcon />,
+  4: <AlertIcon />,
+  5: <ArrowUpRightIcon />,
+};
 
 function formatFilingDate(dateStr: string): string {
-  if (!dateStr) return "Unknown";
+  if (!dateStr) return "—";
   try {
     const d = new Date(dateStr + "T00:00:00");
     return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -21,7 +56,14 @@ function formatFilingDate(dateStr: string): string {
   }
 }
 
-export default function Sidebar({ filters, onFiltersChange, onExampleSelect }: SidebarProps) {
+interface SidebarProps {
+  filters: QueryFilters;
+  onFiltersChange: (filters: QueryFilters) => void;
+  onExampleSelect: (query: string) => void;
+  isOnline: boolean;
+}
+
+export default function Sidebar({ filters, onFiltersChange, onExampleSelect, isOnline }: SidebarProps) {
   const [availableFilings, setAvailableFilings] = useState<Record<string, Record<string, string[]>>>({});
   const [loadingFilings, setLoadingFilings] = useState(true);
 
@@ -37,7 +79,9 @@ export default function Sidebar({ filters, onFiltersChange, onExampleSelect }: S
 
   const availableDates = availableFilings[filters.ticker]?.[filters.filing_type] ?? [];
   const hasData = availableDates.length > 0;
-  const availableFormTypes = availableFilings[filters.ticker] ? Object.keys(availableFilings[filters.ticker]) : [];
+  const availableFormTypes = availableFilings[filters.ticker]
+    ? Object.keys(availableFilings[filters.ticker])
+    : [];
 
   useEffect(() => {
     if (loadingFilings) return;
@@ -48,113 +92,67 @@ export default function Sidebar({ filters, onFiltersChange, onExampleSelect }: S
     } else {
       onFiltersChange({ ...filters, fiscal_period: "" });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.ticker, filters.filing_type, loadingFilings]);
 
   return (
-    <aside style={{
-      width: "var(--sidebar-w)",
-      minWidth: "var(--sidebar-w)",
-      height: "100vh",
-      background: "var(--bg-panel)",
-      borderRight: "1px solid var(--border)",
-      display: "flex",
-      flexDirection: "column",
-      zIndex: 10,
-    }}>
-      {/* ── Header ─────────────────────────────────── */}
-      <div style={{
-        padding: "24px 20px",
-        borderBottom: "1px solid var(--border)",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{
-            width: 20, height: 20,
-            background: "var(--text-primary)",
-            borderRadius: 4,
-          }} />
-          <div style={{
-            fontSize: "0.95rem",
-            fontWeight: 600,
-            letterSpacing: "-0.01em",
-            color: "var(--text-primary)",
-          }}>
-            FinRAG
-          </div>
-        </div>
+    <aside className="w-[280px] min-w-[280px] h-full bg-muted/30 border-r border-border flex flex-col relative overflow-y-auto overflow-x-hidden">
+      
+      {/* App Title */}
+      <div className="p-6 pb-2">
+        <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          FinRAG
+        </h1>
+        <p className="text-xs text-muted-foreground mt-1">AI Financial Research Assistant</p>
       </div>
 
-      {/* ── Filters ──────────────────────────────── */}
-      <div style={{ padding: "20px 16px", flex: 1, overflowY: "auto" }}>
+      {/* Selectors Section */}
+      <div className="p-6 flex-1 flex flex-col gap-6">
         
-        {/* Company Selection */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={{
-            display: "block",
-            fontSize: "0.65rem",
-            fontWeight: 500,
-            color: "var(--text-muted)",
-            textTransform: "uppercase",
-            letterSpacing: "0.05em",
-            marginBottom: 8,
-          }}>
+        <div className="flex flex-col gap-2">
+          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Company
           </label>
-          <select
-            className="premium-select font-mono"
-            value={filters.ticker}
-            onChange={(e) => onFiltersChange({ ...filters, ticker: e.target.value, fiscal_period: "" })}
-            style={{ fontSize: "0.8125rem" }}
-          >
-            {TICKERS.map((t) => (
-              <option key={t.value} value={t.value}>{t.value} — {t.fullName}</option>
-            ))}
-          </select>
+          <div className="relative">
+            <select
+              value={filters.ticker}
+              onChange={(e) => onFiltersChange({ ...filters, ticker: e.target.value, fiscal_period: "" })}
+              className="w-full appearance-none bg-background border border-border text-sm rounded-lg px-3 py-2 pr-8 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all shadow-sm"
+            >
+              {TICKERS.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.value} — {t.fullName}
+                </option>
+              ))}
+            </select>
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 4l4 4 4-4" />
+              </svg>
+            </div>
+          </div>
         </div>
 
-        {/* Filing Type Selection */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={{
-            display: "block",
-            fontSize: "0.65rem",
-            fontWeight: 500,
-            color: "var(--text-muted)",
-            textTransform: "uppercase",
-            letterSpacing: "0.05em",
-            marginBottom: 8,
-          }}>
+        <div className="flex flex-col gap-2">
+          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Filing Type
           </label>
-          <div style={{ display: "flex", gap: 6 }}>
+          <div className="flex p-1 bg-background border border-border rounded-lg shadow-sm">
             {FILING_TYPES.map((f) => {
               const active = filters.filing_type === f.value;
               const available = !loadingFilings && availableFormTypes.includes(f.value);
               return (
                 <button
                   key={f.value}
-                  onClick={() => onFiltersChange({ ...filters, filing_type: f.value, fiscal_period: "" })}
-                  className="font-mono"
-                  style={{
-                    flex: 1,
-                    padding: "6px 0",
-                    background: active ? "var(--text-primary)" : "transparent",
-                    color: active ? "var(--bg-base)" : available ? "var(--text-secondary)" : "var(--text-faint)",
-                    border: `1px solid ${active ? "var(--text-primary)" : "var(--border)"}`,
-                    borderRadius: 6,
-                    fontSize: "0.75rem",
-                    cursor: available || active ? "pointer" : "not-allowed",
-                    transition: "all 0.2s ease",
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!active && (available || active)) {
-                      (e.currentTarget as HTMLButtonElement).style.background = "var(--bg-hover)";
+                  onClick={() => {
+                    if (available || active) {
+                      onFiltersChange({ ...filters, filing_type: f.value, fiscal_period: "" });
                     }
                   }}
-                  onMouseLeave={(e) => {
-                    if (!active) {
-                      (e.currentTarget as HTMLButtonElement).style.background = "transparent";
-                    }
-                  }}
+                  className={`
+                    flex-1 text-xs font-medium py-1.5 rounded-md transition-all
+                    ${active ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}
+                    ${!available && !active ? 'opacity-50 cursor-not-allowed' : ''}
+                  `}
                 >
                   {f.value}
                 </button>
@@ -163,93 +161,79 @@ export default function Sidebar({ filters, onFiltersChange, onExampleSelect }: S
           </div>
         </div>
 
-        {/* Period Selection */}
-        <div style={{ marginBottom: 24 }}>
-          <label style={{
-            display: "block",
-            fontSize: "0.65rem",
-            fontWeight: 500,
-            color: "var(--text-muted)",
-            textTransform: "uppercase",
-            letterSpacing: "0.05em",
-            marginBottom: 8,
-          }}>
+        <div className="flex flex-col gap-2">
+          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Filing Period
           </label>
           {loadingFilings ? (
-            <div className="shimmer" style={{ height: 34, borderRadius: 6 }} />
+            <div className="h-[38px] bg-background border border-border rounded-lg animate-pulse" />
           ) : hasData ? (
-            <select
-              className="premium-select"
-              value={filters.fiscal_period}
-              onChange={(e) => onFiltersChange({ ...filters, fiscal_period: e.target.value })}
-            >
-              {availableDates.map((d) => (
-                <option key={d} value={d}>
-                  {formatFilingDate(d)}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                value={filters.fiscal_period}
+                onChange={(e) => onFiltersChange({ ...filters, fiscal_period: e.target.value })}
+                className="w-full appearance-none bg-background border border-border text-sm rounded-lg px-3 py-2 pr-8 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all shadow-sm"
+              >
+                {availableDates.map((d) => (
+                  <option key={d} value={d}>
+                    {formatFilingDate(d)}
+                  </option>
+                ))}
+              </select>
+              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2 4l4 4 4-4" />
+                </svg>
+              </div>
+            </div>
           ) : (
-            <div style={{
-              fontSize: "0.75rem",
-              color: "var(--text-muted)",
-              padding: "8px 12px",
-              border: "1px dashed var(--border)",
-              borderRadius: 6,
-            }}>
-              No data available for {filters.ticker} {filters.filing_type}
+            <div className="text-xs text-muted-foreground py-2 px-3 border border-dashed border-border rounded-lg bg-background/50">
+              No filings available.
             </div>
           )}
         </div>
 
-        <div style={{ height: 1, background: "var(--border)", margin: "24px 0" }} />
+        <hr className="border-border my-2" />
 
-        {/* Examples */}
-        <label style={{
-          display: "block",
-          fontSize: "0.65rem",
-          fontWeight: 500,
-          color: "var(--text-muted)",
-          textTransform: "uppercase",
-          letterSpacing: "0.05em",
-          marginBottom: 12,
-        }}>
-          Suggestions
-        </label>
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          {EXAMPLE_QUERIES.map((eq, i) => (
-            <button
-              key={i}
-              onClick={() => onExampleSelect(eq.query)}
-              style={{
-                textAlign: "left",
-                background: "transparent",
-                border: "none",
-                padding: "8px 10px",
-                borderRadius: 6,
-                color: "var(--text-secondary)",
-                fontSize: "0.75rem",
-                cursor: "pointer",
-                transition: "all 0.2s ease",
-              }}
-              onMouseEnter={(e) => {
-                const el = e.currentTarget as HTMLButtonElement;
-                el.style.background = "var(--bg-hover)";
-                el.style.color = "var(--text-primary)";
-              }}
-              onMouseLeave={(e) => {
-                const el = e.currentTarget as HTMLButtonElement;
-                el.style.background = "transparent";
-                el.style.color = "var(--text-secondary)";
-              }}
-            >
-              {eq.description}
-            </button>
-          ))}
+        <div className="flex flex-col gap-3">
+          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Suggested Prompts
+          </label>
+          <div className="flex flex-col gap-1.5">
+            {EXAMPLE_QUERIES.map((eq, i) => (
+              <button
+                key={i}
+                onClick={() => onExampleSelect(eq.query)}
+                className="group flex items-center gap-3 w-full text-left p-2 -mx-2 rounded-lg hover:bg-background hover:shadow-sm border border-transparent hover:border-border transition-all"
+              >
+                <div className="text-primary opacity-70 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                  {QUERY_ICONS[i]}
+                </div>
+                <div className="text-sm text-muted-foreground group-hover:text-foreground transition-colors leading-tight">
+                  {eq.description}
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
+
       </div>
 
+      {/* Footer / Status */}
+      <div className="p-4 border-t border-border bg-background/50 backdrop-blur sticky bottom-0">
+        <div className="flex items-center gap-2">
+          <div className="relative flex h-2.5 w-2.5">
+            {isOnline && (
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+            )}
+            <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isOnline ? 'bg-green-500' : 'bg-red-500'}`}></span>
+          </div>
+          <span className="text-xs font-medium text-muted-foreground">
+            {isOnline ? 'System Online' : 'System Offline'}
+          </span>
+        </div>
+      </div>
+      
     </aside>
   );
 }

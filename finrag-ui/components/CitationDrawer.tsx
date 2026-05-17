@@ -25,141 +25,100 @@ export default function CitationDrawer({ citation, isOpen, onClose }: CitationDr
       {/* Backdrop */}
       <div
         onClick={onClose}
-        style={{
-          position: "fixed", inset: 0,
-          background: "rgba(0,0,0,0.8)",
-          backdropFilter: isOpen ? "blur(4px)" : "none",
-          WebkitBackdropFilter: isOpen ? "blur(4px)" : "none",
-          zIndex: 40,
-          opacity: isOpen ? 1 : 0,
-          pointerEvents: isOpen ? "auto" : "none",
-          transition: "opacity 0.3s ease",
-        }}
+        className={`fixed inset-0 bg-background/80 backdrop-blur-sm z-50 transition-opacity duration-300 ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
       />
 
-      {/* Drawer panel */}
-      <div style={{
-        position: "fixed",
-        top: 0, right: 0,
-        width: 480,
-        height: "100vh",
-        background: "var(--bg-panel)",
-        borderLeft: "1px solid var(--border)",
-        zIndex: 50,
-        display: "flex",
-        flexDirection: "column",
-        transform: isOpen ? "translateX(0)" : "translateX(100%)",
-        transition: isOpen ? "transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)" : "transform 0.3s cubic-bezier(0.5, 0, 1, 0.5)",
-      }}>
+      {/* Drawer */}
+      <div
+        className={`
+          fixed top-0 right-0 h-full w-full sm:w-[480px] bg-background border-l border-border z-50 shadow-2xl flex flex-col
+          transform transition-transform duration-300 ease-in-out
+          ${isOpen ? 'translate-x-0' : 'translate-x-full'}
+        `}
+      >
         {citation && (
           <>
             {/* Header */}
-            <div style={{
-              padding: "32px 32px 24px",
-              borderBottom: "1px solid var(--border)",
-              display: "flex", justifyContent: "space-between", alignItems: "flex-start",
-            }}>
+            <div className="flex items-center justify-between p-6 border-b border-border bg-muted/20">
               <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-                  <div className="font-mono" style={{ fontSize: "1.25rem", fontWeight: 600, color: "var(--text-primary)" }}>
-                    {citation.ticker}
-                  </div>
-                  <div className="font-mono" style={{
-                    fontSize: "0.75rem",
-                    color: "var(--text-secondary)",
-                    padding: "4px 8px",
-                    background: "var(--bg-hover)",
-                    borderRadius: 4,
-                  }}>
+                <h3 className="font-semibold text-lg text-foreground flex items-center gap-2">
+                  {citation.ticker}
+                  <span className="text-xs font-mono font-medium px-2 py-0.5 bg-primary/10 text-primary rounded-md">
                     {citation.filing_type}
-                  </div>
-                </div>
-                <div style={{ fontSize: "0.875rem", color: "var(--text-secondary)", lineHeight: 1.5, marginBottom: 8 }}>
-                  {citation.section}
-                </div>
-                <div className="font-mono" style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  Page {citation.page}
-                </div>
+                  </span>
+                </h3>
+                <p className="text-sm text-muted-foreground mt-1 line-clamp-1">
+                  {citation.section} {citation.page ? `— p. ${citation.page}` : ""}
+                </p>
               </div>
+              
               <button
                 onClick={onClose}
-                className="btn-ghost"
-                style={{ padding: 8, height: 32, width: 32, display: "flex", alignItems: "center", justifyContent: "center" }}
+                className="p-2 -mr-2 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                aria-label="Close"
               >
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 6L6 18M6 6l12 12" />
                 </svg>
               </button>
             </div>
 
             {/* Body */}
-            <div style={{ padding: "32px", flex: 1, overflowY: "auto" }}>
-              <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 16 }}>
-                Source Excerpt
-              </div>
-              <div style={{
-                fontSize: "0.9375rem",
-                lineHeight: 1.7,
-                color: "var(--text-primary)",
-                background: "var(--bg-elevated)",
-                padding: "24px",
-                borderRadius: 8,
-                border: "1px solid var(--border)",
-              }}>
-                "{citation.text}"
-              </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
               
-              <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
-                <div className="font-mono" style={{
-                  fontSize: "0.75rem",
-                  color: "var(--text-muted)",
-                  background: "var(--bg-hover)",
-                  padding: "6px 10px",
-                  borderRadius: 4,
-                }}>
-                  Relevance: {typeof (citation as any).relevance_score === "number" ? `${((citation as any).relevance_score * 100).toFixed(0)}%` : "—"}
-                </div>
-                <div className="font-mono" style={{
-                  fontSize: "0.75rem",
-                  color: "var(--text-muted)",
-                  background: "var(--bg-hover)",
-                  padding: "6px 10px",
-                  borderRadius: 4,
-                }}>
-                  {citation.chunk_id?.slice(0, 12) ?? "—"}
+              <div className="space-y-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Source Document Excerpt
+                </h4>
+                
+                <div className="relative">
+                  {/* Left quote border */}
+                  <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-l-md" />
+                  
+                  <div className="pl-5 py-4 pr-4 bg-muted/30 rounded-r-xl rounded-l-sm border border-border/50 text-sm leading-relaxed text-foreground whitespace-pre-wrap">
+                    {citation.text}
+                  </div>
                 </div>
               </div>
+
+              {/* Metadata */}
+              <div className="flex gap-2">
+                {typeof (citation as any).relevance_score === "number" && (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-muted text-muted-foreground border border-border">
+                    Relevance: {(((citation as any).relevance_score as number) * 100).toFixed(0)}%
+                  </span>
+                )}
+                {citation.chunk_id && (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-muted text-muted-foreground border border-border">
+                    ID: {citation.chunk_id.slice(0, 8)}
+                  </span>
+                )}
+              </div>
+
             </div>
 
             {/* Footer */}
-            <div style={{ padding: "24px 32px", borderTop: "1px solid var(--border)" }}>
+            <div className="p-6 border-t border-border bg-muted/10">
               <a
                 href={edgarUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{
-                  display: "flex", alignItems: "center", justifyContent: "space-between",
-                  padding: "16px",
-                  background: "var(--bg-elevated)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  textDecoration: "none",
-                  transition: "all 0.2s ease",
-                }}
-                onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--bg-hover)"; }}
-                onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--bg-elevated)"; }}
+                className="flex items-center justify-between p-4 rounded-xl border border-border bg-background hover:bg-muted/50 transition-colors group"
               >
                 <div>
-                  <div style={{ fontSize: "0.875rem", color: "var(--text-primary)", fontWeight: 500, marginBottom: 4 }}>
+                  <div className="font-medium text-foreground group-hover:text-primary transition-colors">
                     View on SEC EDGAR
                   </div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                    Open original {citation.filing_type} filing
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    Open the original source filing in a new tab.
                   </div>
                 </div>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-muted)" }}>
-                  <path d="M4 12L12 4M12 4H6M12 4V10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
+                <div className="text-muted-foreground group-hover:text-primary transition-colors">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="7" y1="17" x2="17" y2="7"></line>
+                    <polyline points="7 7 17 7 17 17"></polyline>
+                  </svg>
+                </div>
               </a>
             </div>
           </>

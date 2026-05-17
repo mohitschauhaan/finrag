@@ -1,18 +1,45 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { useFinRAGQuery } from "@/hooks/useFinRAGQuery";
-import ConfidenceBadge from "./ConfidenceBadge";
-import StatusMessage from "./StatusMessage";
+import PipelineProgress from "./PipelineProgress";
 import CitationChip from "./CitationChip";
 import DeclineState from "./DeclineState";
 import type { Citation, QueryFilters } from "@/lib/types";
+
+// Note: `ConfidenceBadge` functionality and backend status was requested to be simplified
+// and cleanly integrated. We can add a simple confidence display in the header or alongside the answer.
+
+interface FinRAGStateProps {
+  submit: (query: string, filters: QueryFilters) => void;
+  reset: () => void;
+  answer: string;
+  citations: Citation[];
+  isLoading: boolean;
+  currentStage: any;
+  declined: boolean;
+  declineReason: string | null;
+  error: string | null;
+  hasResult: boolean;
+  confidence: number | null;
+}
 
 interface QueryPanelProps {
   filters: QueryFilters;
   onCitationClick: (citation: Citation) => void;
   pendingQuery?: string;
   onPendingQueryConsumed?: () => void;
+  finragState: FinRAGStateProps;
+}
+
+function formatPeriodLabel(period: string): string {
+  if (!period) return "—";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) {
+    try {
+      const d = new Date(period + "T00:00:00");
+      return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+    } catch { return period; }
+  }
+  return period;
 }
 
 function renderAnswerWithCitations(
@@ -40,7 +67,7 @@ function renderAnswerWithCitations(
               />
             );
           }
-          return <span key={i} className="font-mono" style={{ color: "var(--accent)" }}>{part}</span>;
+          return <span key={i} className="text-primary font-medium">{part}</span>;
         }
         return <span key={i}>{part}</span>;
       })}
@@ -48,24 +75,13 @@ function renderAnswerWithCitations(
   );
 }
 
-function formatPeriodLabel(period: string): string {
-  if (!period) return "N/A";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) {
-    try {
-      const d = new Date(period + "T00:00:00");
-      return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-    } catch { return period; }
-  }
-  return period;
-}
-
 export default function QueryPanel({
-  filters, onCitationClick, pendingQuery, onPendingQueryConsumed
+  filters, onCitationClick, pendingQuery, onPendingQueryConsumed, finragState
 }: QueryPanelProps) {
   const {
-    submit, reset, answer, citations, confidence,
-    isLoading, currentStage, declined, declineReason, error, hasResult
-  } = useFinRAGQuery();
+    submit, reset, answer, citations,
+    isLoading, currentStage, declined, declineReason, error, hasResult, confidence
+  } = finragState;
 
   const [query, setQuery] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -80,13 +96,6 @@ export default function QueryPanel({
   }, [pendingQuery, onPendingQueryConsumed]);
 
   useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight, 200) + "px";
-  }, [query]);
-
-  useEffect(() => {
     if (answerRef.current && isLoading) {
       answerRef.current.scrollTop = answerRef.current.scrollHeight;
     }
@@ -98,7 +107,7 @@ export default function QueryPanel({
   }, [query, isLoading, submit, filters]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
     }
@@ -111,290 +120,200 @@ export default function QueryPanel({
   };
 
   const periodLabel = formatPeriodLabel(filters.fiscal_period);
+  const hasFirstToken = answer.length > 0;
 
   return (
-    <div style={{
-      flex: 1,
-      display: "flex",
-      flexDirection: "column",
-      height: "100vh",
-      overflow: "hidden",
-      position: "relative",
-    }}>
-      {/* ── Header ──────────────────────────────────────────── */}
-      <div style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "0 32px",
-        height: 60,
-        background: "rgba(17, 24, 39, 0.8)",
-        backdropFilter: "blur(12px)",
-        borderBottom: "1px solid var(--border)",
-        flexShrink: 0,
-        zIndex: 10,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ fontSize: "0.875rem", fontWeight: 500, color: "var(--text-primary)" }}>
-            {filters.ticker}
-          </div>
-          <span style={{ color: "var(--border)" }}>/</span>
-          <div style={{ fontSize: "0.875rem", color: "var(--text-secondary)" }}>
-            {filters.filing_type}
-          </div>
-          <span style={{ color: "var(--border)" }}>/</span>
-          <div style={{ fontSize: "0.875rem", color: "var(--text-secondary)" }}>
-            {periodLabel}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          {hasResult && (
-            <button onClick={handleReset} className="btn-ghost" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M10.5 3.5L3.5 10.5M3.5 3.5L10.5 10.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-              </svg>
-              Clear
-            </button>
-          )}
-          <ConfidenceBadge confidence={confidence} declined={declined} />
-        </div>
-      </div>
-
-      {/* ── Answer Area ─────────────────────────────────────── */}
-      <div ref={answerRef} style={{ flex: 1, overflowY: "auto", position: "relative" }}>
-        
-        {/* User-Centric Onboarding State */}
-        {!hasResult && !isLoading && !error && (
-          <div className="fade-in" style={{ padding: "48px 64px", maxWidth: 1000, margin: "0 auto" }}>
-            
-            <div style={{ textAlign: "center", marginBottom: 56, marginTop: 24 }}>
-              <h1 style={{ fontSize: "2.75rem", fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.02em", marginBottom: 16 }}>
-                Financial research, simplified.
-              </h1>
-              <p style={{ fontSize: "1.125rem", color: "var(--text-secondary)", maxWidth: 640, margin: "0 auto", lineHeight: 1.6 }}>
-                FinRAG instantly analyzes SEC filings to extract exact figures, identify risks, and summarize strategic outlooks—all backed by verifiable citations.
-              </p>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 24, marginBottom: 56 }}>
-              <div className="feature-card">
-                <div className="feature-icon-wrapper">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <path d="M21 21L15 15M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                </div>
-                <h3 style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--text-primary)", marginBottom: 8 }}>
-                  Instant Discovery
-                </h3>
-                <p style={{ fontSize: "0.875rem", color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  Stop manually parsing 100-page 10-Ks. Ask complex questions and get precise answers extracted directly from the documents.
+    <div className="flex-1 flex flex-col h-full relative bg-background">
+      
+      {/* Scrollable Content Area */}
+      <div 
+        ref={answerRef} 
+        className="flex-1 overflow-y-auto px-4 sm:px-8 pt-8 pb-32 flex flex-col items-center"
+      >
+        <div className="w-full max-w-3xl mx-auto flex flex-col justify-center h-full min-h-[400px]">
+          
+          {/* Empty State */}
+          {!hasResult && !isLoading && !error && (
+            <div className="animate-fade-in w-full flex flex-col items-center justify-center space-y-8 h-full pb-12">
+              <div className="text-center space-y-3">
+                <h2 className="text-3xl font-bold tracking-tight text-foreground">
+                  How can I help you research?
+                </h2>
+                <p className="text-muted-foreground text-lg">
+                  Ask a question about {filters.ticker} {filters.filing_type} filings.
                 </p>
               </div>
 
-              <div className="feature-card">
-                <div className="feature-icon-wrapper">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <path d="M9 12L11 14L15 10M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                </div>
-                <h3 style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--text-primary)", marginBottom: 8 }}>
-                  100% Verified
-                </h3>
-                <p style={{ fontSize: "0.875rem", color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  Every claim is strictly grounded. The system provides exact page citations and declines to answer if evidence is insufficient.
-                </p>
-              </div>
-
-              <div className="feature-card">
-                <div className="feature-icon-wrapper">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <path d="M3 3V21H21M7 16L11 12L15 14L20 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                </div>
-                <h3 style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--text-primary)", marginBottom: 8 }}>
-                  Deep Analysis
-                </h3>
-                <p style={{ fontSize: "0.875rem", color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  Seamlessly compare year-over-year trends, analyze operating margins, and uncover management's forward-looking guidance.
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <div style={{ fontSize: "0.8125rem", fontWeight: 600, color: "var(--text-primary)", marginBottom: 16 }}>
-                Try asking about:
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 16 }}>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-2xl mt-8">
                 {[
-                  { q: "What was the total revenue and net income?", d: "Extract core financial performance metrics." },
-                  { q: "What AI-related risk factors were disclosed?", d: "Identify emerging risks and market concerns." },
-                  { q: "How did operating margin change year over year?", d: "Analyze margin trends and profitability." },
-                  { q: "What did management say about future guidance?", d: "Review forward-looking strategic statements." }
+                  { q: "What was total revenue and net income?", icon: "📊" },
+                  { q: "What AI-related risk factors were disclosed?", icon: "🛡️" },
+                  { q: "How did operating margin change YoY?", icon: "📈" },
+                  { q: "What did management say about future guidance?", icon: "🔮" },
                 ].map((item, i) => (
-                  <button key={i} onClick={() => setQuery(item.q)} className="suggestion-card">
-                    <div style={{ fontSize: "0.9375rem", fontWeight: 500, color: "var(--text-primary)", marginBottom: 6 }}>
-                      "{item.q}"
-                    </div>
-                    <div style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>
-                      {item.d}
-                    </div>
+                  <button
+                    key={i}
+                    onClick={() => setQuery(item.q)}
+                    className="flex items-start gap-3 p-4 text-left border border-border rounded-xl bg-background hover:bg-muted/40 transition-colors shadow-sm"
+                  >
+                    <span className="text-xl">{item.icon}</span>
+                    <span className="text-sm font-medium text-foreground leading-snug">{item.q}</span>
                   </button>
                 ))}
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Loading State */}
-        {isLoading && (
-          <div style={{ padding: "48px 64px", maxWidth: 900, margin: "0 auto" }}>
-            <StatusMessage stage={currentStage} isLoading={isLoading} />
-            {answer && (
-              <div className="answer-content fade-in" style={{ marginTop: 32 }}>
-                {renderAnswerWithCitations(answer, citations, onCitationClick, true)}
+          {/* Active Query / Answer State */}
+          {(isLoading || hasResult || error) && (
+            <div className="w-full space-y-8 animate-fade-in pb-12">
+              
+              {/* User Query Bubble */}
+              <div className="flex flex-col items-end w-full">
+                <div className="bg-muted px-5 py-3.5 rounded-2xl rounded-tr-sm max-w-[85%]">
+                  <p className="text-foreground">{query || "..."}</p>
+                </div>
               </div>
-            )}
-          </div>
-        )}
 
-        {/* Answer State */}
-        {hasResult && !declined && !isLoading && (
-          <div className="fade-in" style={{ padding: "48px 64px", maxWidth: 900, margin: "0 auto" }}>
-            <div className="answer-content">
-              {renderAnswerWithCitations(answer, citations, onCitationClick, false)}
+              {/* Error Message */}
+              {error && (
+                <div className="p-4 border border-red-200 bg-red-50 text-red-900 rounded-xl dark:border-red-900/50 dark:bg-red-900/10 dark:text-red-400">
+                  <h4 className="font-semibold mb-1">Error processing request</h4>
+                  <p className="text-sm">{error}</p>
+                  <button onClick={handleReset} className="mt-4 px-4 py-2 bg-red-100 dark:bg-red-900/30 rounded-lg text-sm font-medium hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors">
+                    Try Again
+                  </button>
+                </div>
+              )}
+
+              {/* Pipeline Progress */}
+              <PipelineProgress
+                currentStage={currentStage}
+                isLoading={isLoading}
+                hasFirstToken={hasFirstToken}
+              />
+
+              {/* Decline State */}
+              {declined && (
+                <DeclineState
+                  ticker={filters.ticker}
+                  filingType={filters.filing_type}
+                  period={periodLabel}
+                  declineReason={declineReason}
+                  onReset={handleReset}
+                />
+              )}
+
+              {/* Answer Content */}
+              {!declined && (answer || isLoading) && (
+                <div className="flex flex-col items-start w-full gap-4">
+                  
+                  {/* Assistant Icon & Meta */}
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 2a10 10 0 1 0 10 10H12V2z" />
+                        <path d="M22 12a10 10 0 0 0-10-10v10h10z" />
+                      </svg>
+                    </div>
+                    <span className="font-semibold text-foreground">FinRAG</span>
+                    {confidence !== null && !isLoading && (
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${
+                        confidence > 0.8 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
+                        confidence > 0.5 ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' :
+                        'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                      }`}>
+                        {(confidence * 100).toFixed(0)}% Confidence
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Text Content */}
+                  <div className="prose prose-sm dark:prose-invert max-w-none text-foreground leading-relaxed whitespace-pre-wrap">
+                    {renderAnswerWithCitations(answer, citations, onCitationClick, isLoading)}
+                  </div>
+
+                  {/* Sources List */}
+                  {!isLoading && citations.length > 0 && (
+                    <div className="w-full mt-6 space-y-3">
+                      <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Sources</h4>
+                      <div className="flex flex-wrap gap-2">
+                        {citations.map((c, i) => (
+                          <button
+                            key={i}
+                            onClick={() => onCitationClick(c)}
+                            className="flex items-center gap-2 px-3 py-2 text-xs border border-border bg-background hover:bg-muted/50 rounded-lg transition-colors text-left max-w-sm overflow-hidden"
+                          >
+                            <span className="text-primary font-mono flex-shrink-0">[{i + 1}]</span>
+                            <span className="font-medium truncate">{c.section}</span>
+                            {c.page && <span className="text-muted-foreground flex-shrink-0">p.{c.page}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                </div>
+              )}
             </div>
+          )}
+        </div>
+      </div>
 
-            {/* Citations */}
-            {citations.length > 0 && (
-              <div style={{ marginTop: 48, paddingTop: 32, borderTop: "1px solid var(--border)" }}>
-                <div style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--text-primary)", marginBottom: 20 }}>
-                  Sources
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
-                  {citations.map((c, i) => (
-                    <button
-                      key={i}
-                      onClick={() => onCitationClick(c)}
-                      style={{
-                        textAlign: "left",
-                        background: "var(--bg-panel)",
-                        border: "1px solid var(--border)",
-                        borderRadius: 12,
-                        padding: "20px",
-                        cursor: "pointer",
-                        transition: "all 0.2s ease",
-                      }}
-                      onMouseEnter={(e) => {
-                        const el = e.currentTarget as HTMLButtonElement;
-                        el.style.background = "var(--bg-elevated)";
-                        el.style.borderColor = "var(--border-hover)";
-                      }}
-                      onMouseLeave={(e) => {
-                        const el = e.currentTarget as HTMLButtonElement;
-                        el.style.background = "var(--bg-panel)";
-                        el.style.borderColor = "var(--border)";
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                        <span className="font-mono" style={{ fontSize: "0.75rem", color: "var(--accent)" }}>[{i + 1}]</span>
-                        <span style={{ fontSize: "0.875rem", color: "var(--text-primary)", fontWeight: 500 }}>{c.section}</span>
-                        <span style={{ color: "var(--border)" }}>•</span>
-                        <span style={{ fontSize: "0.8125rem", color: "var(--text-secondary)" }}>Page {c.page}</span>
-                      </div>
-                      <div style={{
-                        fontSize: "0.875rem", color: "var(--text-secondary)", lineHeight: 1.6,
-                        overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-                      }}>
-                        "{c.text}"
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Declined State */}
-        {hasResult && declined && !isLoading && (
-          <DeclineState
-            ticker={filters.ticker}
-            filingType={filters.filing_type}
-            period={periodLabel}
-            declineReason={declineReason}
-            onReset={handleReset}
-          />
-        )}
-
-        {/* Error State */}
-        {error && !isLoading && (
-          <div style={{ padding: 48, textAlign: "center" }}>
-            <div style={{ display: "inline-block", background: "var(--bg-panel)", border: "1px solid var(--danger)", borderRadius: 12, padding: "32px", maxWidth: 400 }}>
-              <div style={{ color: "var(--danger)", marginBottom: 16 }}>
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" style={{ margin: "0 auto" }}>
-                  <path d="M12 8v4M12 16h.01M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2s10 4.477 10 10z" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                </svg>
-              </div>
-              <div style={{ fontSize: "1rem", fontWeight: 500, color: "var(--text-primary)", marginBottom: 24 }}>{error}</div>
-              <button onClick={handleReset} className="btn-primary" style={{ width: "100%" }}>
-                Try Again
+      {/* Floating Input Area */}
+      <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 bg-gradient-to-t from-background via-background to-transparent pt-12">
+        <div className="max-w-3xl mx-auto relative">
+          
+          <div className="relative shadow-sm border border-border rounded-2xl bg-background overflow-hidden focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent transition-all">
+            <textarea
+              ref={textareaRef}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = Math.min(e.target.scrollHeight, 150) + "px";
+              }}
+              onKeyDown={handleKeyDown}
+              placeholder={`Ask about ${filters.ticker}...`}
+              disabled={isLoading}
+              rows={1}
+              className="w-full max-h-[150px] resize-none bg-transparent border-0 py-4 pl-4 pr-16 text-sm placeholder:text-muted-foreground focus:ring-0 disabled:opacity-50"
+            />
+            
+            <div className="absolute right-2 bottom-2">
+              <button
+                onClick={handleSubmit}
+                disabled={isLoading || !query.trim()}
+                className={`
+                  p-2 rounded-xl flex items-center justify-center transition-all
+                  ${query.trim() && !isLoading ? 'bg-primary text-primary-foreground shadow-sm hover:opacity-90' : 'bg-muted text-muted-foreground cursor-not-allowed'}
+                `}
+                aria-label="Submit query"
+              >
+                {isLoading ? (
+                  <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  </svg>
+                )}
               </button>
             </div>
           </div>
-        )}
-      </div>
+          
+          <div className="text-center mt-2">
+            <span className="text-[11px] text-muted-foreground font-medium">
+              FinRAG grounds answers in verified SEC filings.
+            </span>
+          </div>
 
-      {/* ── Input Area ──────────────────────────────────────── */}
-      <div style={{
-        padding: "24px 32px 32px",
-        background: "var(--bg-base)",
-        borderTop: "1px solid var(--border)",
-        flexShrink: 0,
-        zIndex: 10,
-      }}>
-        <div style={{
-          display: "flex",
-          alignItems: "flex-end",
-          background: "var(--bg-elevated)",
-          border: "1px solid var(--border)",
-          borderRadius: 12,
-          padding: "16px 20px",
-          transition: "all 0.2s ease",
-          boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)",
-        }}
-          onFocusCapture={(e) => { 
-            (e.currentTarget as HTMLElement).style.borderColor = "var(--border-focus)";
-            (e.currentTarget as HTMLElement).style.boxShadow = "0 0 0 2px rgba(99, 102, 241, 0.15)";
-          }}
-          onBlurCapture={(e) => { 
-            (e.currentTarget as HTMLElement).style.borderColor = "var(--border)";
-            (e.currentTarget as HTMLElement).style.boxShadow = "0 4px 6px -1px rgba(0, 0, 0, 0.1)";
-          }}
-        >
-          <textarea
-            ref={textareaRef}
-            className="premium-textarea"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask anything about this document..."
-            rows={1}
-            disabled={isLoading}
-            style={{ opacity: isLoading ? 0.5 : 1, flex: 1, marginRight: 16, fontSize: "1rem" }}
-          />
-          <button
-            onClick={handleSubmit}
-            disabled={isLoading || !query.trim()}
-            className="btn-primary"
-            style={{ padding: "8px 16px", height: 40 }}
-          >
-            {isLoading ? (
-              <div className="spinner" style={{ width: 18, height: 18, borderTopColor: "currentColor" }} />
-            ) : "Ask FinRAG"}
-          </button>
         </div>
       </div>
+
     </div>
   );
 }
